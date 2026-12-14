@@ -61,11 +61,18 @@ Instead of giving you 47 knobs to turn, we give you a VPC architecture that's pr
 module "vpc" {
   source = "vmanikes/production-vpc/aws"
 
+  name       = "prod"
   cidr_block = "10.0.0.0/16"
 }
 ```
 
-That's it. One variable. Production-ready VPC for EKS.
+That's it. Two variables. Production-ready VPC for EKS.
+
+`name` tags the VPC and prefixes every resource (`prod-igw`, `prod-public-rt`, `prod-private-us-east-2a-1`, ...), so several VPCs in one account stay easy to tell apart. Use `tags` to add your own tags to everything:
+
+```hcl
+  tags = { Team = "platform", Environment = "prod" }
+```
 
 ### Cost-Optimized NAT (Default)
 
@@ -73,6 +80,7 @@ That's it. One variable. Production-ready VPC for EKS.
 module "vpc" {
   source = "vmanikes/production-vpc/aws"
 
+  name             = "prod"
   cidr_block       = "10.0.0.0/16"
   nat_gateway_mode = "regional"  # Default: single HA NAT Gateway
 }
@@ -84,6 +92,7 @@ module "vpc" {
 module "vpc" {
   source = "vmanikes/production-vpc/aws"
 
+  name             = "prod"
   cidr_block       = "10.0.0.0/16"
   nat_gateway_mode = "per-az"  # One NAT Gateway per AZ
 }
@@ -125,6 +134,7 @@ Want a specific count? Just say so:
 module "vpc" {
   source = "vmanikes/production-vpc/aws"
 
+  name                  = "prod"
   cidr_block            = "10.0.0.0/16"
   public_subnet_count   = 3
   private_subnet_count  = 3
@@ -154,6 +164,18 @@ Reduce subnet counts or use a larger VPC CIDR block.
 ```
 
 No silent failures. No overlapping CIDRs. Clear guidance on how to fix it.
+
+### CIDR Overlap Check
+
+By default the module fails if `cidr_block` overlaps the primary or secondary CIDR of any other VPC in the same account and region. For example, `10.1.0.0/16` is rejected next to an existing `10.1.0.0/20`, not just an identical range. Overlapping VPCs can't be peered and can't route to each other through a Transit Gateway, so overlaps get painful once networks need to connect.
+
+The check runs after the VPC is created, because it needs the VPC's own ID to leave it out of the comparison. If it fails, change `cidr_block` and apply again; Terraform replaces the VPC. VPCs in other regions or accounts aren't checked.
+
+If your VPCs will never be connected, turn it off:
+
+```hcl
+check_cidr_overlap = false
+```
 
 ## The Three Tiers
 
@@ -211,15 +233,29 @@ One NAT Gateway in each availability zone.
 nat_gateway_mode = "per-az"
 ```
 
+### None
+
+No NAT Gateway and no Elastic IP. Private subnets keep their route table but have no internet route. They work like isolated subnets, without the restrictive NACL.
+
+- **Cost:** $0 for NAT
+- **Best for:** Environments that don't need outbound internet, use VPC endpoints, or route egress through a Transit Gateway. Also useful when you're near the Elastic IP limit.
+
+```hcl
+nat_gateway_mode = "none"
+```
+
 ## Inputs
 
 | Name                    | Description                              | Type     | Default       | Required |
 |-------------------------|------------------------------------------|----------|---------------|:--------:|
+| `name`                  | VPC name and prefix for all resource names | `string` | n/a         | **yes**  |
 | `cidr_block`            | CIDR block for the VPC                   | `string` | n/a           | **yes**  |
+| `tags`                  | Tags added to every resource (`Name` is ignored) | `map(string)` | `{}` | no |
 | `public_subnet_count`   | Number of public subnets (min 3)         | `number` | Number of AZs |    no    |
 | `private_subnet_count`  | Number of private subnets (min 3)        | `number` | Number of AZs |    no    |
 | `isolated_subnet_count` | Number of isolated subnets (min 3)       | `number` | Number of AZs |    no    |
-| `nat_gateway_mode`      | NAT Gateway mode: `regional` or `per-az` | `string` | `"regional"`  |    no    |
+| `nat_gateway_mode`      | NAT Gateway mode: `regional`, `per-az`, or `none` | `string` | `"regional"` | no |
+| `check_cidr_overlap`    | Fail if `cidr_block` overlaps another VPC in the account/region | `bool` | `true` | no |
 
 ## Outputs
 
@@ -258,6 +294,7 @@ nat_gateway_mode = "per-az"
 | `public_route_table_id`   | Public route table ID                   |
 | `private_route_table_ids` | List of private route table IDs         |
 | `isolated_route_table_id` | Isolated route table ID                 |
+| `isolated_network_acl_id` | Network ACL ID for the isolated subnets |
 | `routing_summary`         | Object describing routing configuration |
 
 ## Using with EKS
@@ -265,7 +302,8 @@ nat_gateway_mode = "per-az"
 ```hcl
 module "vpc" {
   source = "vmanikes/production-vpc/aws"
-  
+
+  name       = "prod"
   cidr_block = "10.0.0.0/16"
 }
 

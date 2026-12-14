@@ -106,11 +106,11 @@ resource "aws_subnet" "public" {
   availability_zone                           = local.availability_zones[count.index % local.az_count]
   map_public_ip_on_launch                     = true
 
-  tags = {
-    Name                     = "public-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
+  tags = merge(local.tags, {
+    Name                     = "${var.name}-public-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
     Type                     = "public"
     "kubernetes.io/role/elb" = "1"
-  }
+  })
 }
 
 # =============================================================================
@@ -126,11 +126,11 @@ resource "aws_subnet" "private" {
   cidr_block                                  = cidrsubnet(var.cidr_block, local.private_newbits, local.private_netnum_offset + count.index)
   availability_zone                           = local.availability_zones[count.index % local.az_count]
 
-  tags = {
-    Name                              = "private-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
+  tags = merge(local.tags, {
+    Name                              = "${var.name}-private-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
     Type                              = "private"
     "kubernetes.io/role/internal-elb" = "1"
-  }
+  })
 }
 
 # =============================================================================
@@ -146,9 +146,9 @@ resource "aws_subnet" "isolated" {
   cidr_block                                  = cidrsubnet(var.cidr_block, local.isolated_newbits, local.isolated_netnum_offset + count.index)
   availability_zone                           = local.availability_zones[count.index % local.az_count]
 
-  tags = {
-    Name = "isolated-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
+  tags = merge(local.tags, {
+    Name = "${var.name}-isolated-${local.availability_zones[count.index % local.az_count]}-${count.index + 1}"
     Type = "isolated"
-  }
+  })
 }
 

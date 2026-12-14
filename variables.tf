@@ -1,3 +1,19 @@
+variable "name" {
+  type        = string
+  description = "Name for the VPC. Used as the Name tag on the VPC and as the prefix for every resource the module creates (e.g. <name>-igw, <name>-public-rt)."
+
+  validation {
+    condition     = length(trimspace(var.name)) > 0
+    error_message = "name must not be empty."
+  }
+}
+
+variable "tags" {
+  type        = map(string)
+  description = "Tags to add to every resource the module creates. A Name key here is ignored; the module sets Name from var.name."
+  default     = {}
+}
+
 variable "cidr_block" {
   type        = string
   description = "CIDR block for the VPC"
@@ -43,11 +59,17 @@ variable "isolated_subnet_count" {
 
 variable "nat_gateway_mode" {
   type        = string
-  description = "NAT Gateway availability mode: 'regional' (single HA NAT, cost-optimized) or 'per-az' (one NAT per AZ, maximum resilience)."
+  description = "NAT Gateway mode: 'regional' (single HA NAT, cost-optimized), 'per-az' (one NAT per AZ, maximum resilience), or 'none' (no NAT gateway or Elastic IP; private subnets get no internet route)."
   default     = "regional"
 
   validation {
-    condition     = contains(["regional", "per-az"], var.nat_gateway_mode)
-    error_message = "nat_gateway_mode must be either 'regional' or 'per-az'."
+    condition     = contains(["regional", "per-az", "none"], var.nat_gateway_mode)
+    error_message = "nat_gateway_mode must be 'regional', 'per-az', or 'none'."
   }
+}
+
+variable "check_cidr_overlap" {
+  type        = bool
+  description = "Fail if cidr_block overlaps the CIDR (primary or secondary) of any other VPC in the same account and region. Overlapping VPCs cannot be peered or routed to each other through a Transit Gateway."
+  default     = true
 }
