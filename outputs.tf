@@ -84,7 +84,7 @@ output "nat_gateway_public_ips" {
 
 output "nat_gateway_mode" {
   value       = var.nat_gateway_mode
-  description = "NAT Gateway availability mode (regional or per-az)"
+  description = "NAT Gateway mode (regional, per-az, or none)"
 }
 
 # =============================================================================
@@ -106,6 +106,11 @@ output "isolated_route_table_id" {
   description = "ID of the isolated route table"
 }
 
+output "isolated_network_acl_id" {
+  value       = aws_network_acl.isolated.id
+  description = "ID of the network ACL attached to the isolated subnets"
+}
+
 # =============================================================================
 # Routing Summary
 # =============================================================================
@@ -121,8 +126,16 @@ output "routing_summary" {
     private = {
       route_table_count = length(aws_route_table.private)
       nat_gateway_count = length(aws_nat_gateway.main)
-      internet_route    = var.nat_gateway_mode == "regional" ? "0.0.0.0/0 → Regional NAT Gateway (HA)" : "0.0.0.0/0 → NAT Gateway (per-AZ)"
-      description       = var.nat_gateway_mode == "regional" ? "Outbound via regional NAT (cost-optimized, HA)" : "Outbound via per-AZ NAT (maximum resilience)"
+      internet_route = {
+        regional = "0.0.0.0/0 → Regional NAT Gateway (HA)"
+        per-az   = "0.0.0.0/0 → NAT Gateway (per-AZ)"
+        none     = "None - VPC local only (no NAT Gateway)"
+      }[var.nat_gateway_mode]
+      description = {
+        regional = "Outbound via regional NAT (cost-optimized, HA)"
+        per-az   = "Outbound via per-AZ NAT (maximum resilience)"
+        none     = "No outbound internet access; add VPC endpoints or your own egress"
+      }[var.nat_gateway_mode]
     }
     isolated = {
       route_table_count = 1
